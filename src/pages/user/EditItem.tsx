@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
+import { api } from '../../lib/api';
 
 const categories = ['电子产品', '钥匙', '钱包/卡包', '证件/校园卡', '书包/文具', '雨伞/衣物', '其他'];
 const locationList = ['图书馆', '食堂', '操场', '教学楼', '宿舍区', '实验室', '其他'];
@@ -23,7 +24,7 @@ export default function EditItem() {
 
   useEffect(() => {
     if (!id) return;
-    fetch('/api/items/' + id).then(r => r.json()).then(data => {
+    api.getItem(id).then(data => {
       if (data.id) {
         setForm({
           type: data.type || 'lost', title: data.title || '', category: data.category || '',
@@ -42,9 +43,7 @@ export default function EditItem() {
     if (!/^image\/(jpeg|png|gif|webp)$/.test(file.type)) { setError('仅支持 JPG/PNG/GIF/WEBP 格式'); return; }
     setUploading(true); setError('');
     try {
-      const fd = new FormData(); fd.append('file', file);
-      const res = await fetch('/api/upload', { method: 'POST', body: fd });
-      const data = await res.json();
+      const data = await api.upload(file);
       if (data.success && data.url) set('image_url', data.url);
       else setError(data.message || '图片上传失败');
     } catch { setError('图片上传失败'); } finally { setUploading(false); }
@@ -61,11 +60,7 @@ export default function EditItem() {
     if (!form.contact_info.trim()) { setError('请输入联系方式'); return; }
     setSubmitting(true); setError('');
     try {
-      const res = await fetch('/api/items/' + id, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      });
-      const data = await res.json();
+      const data = await api.updateItem(id!, form);
       if (data.success) { alert('修改成功'); navigate('/user/item/' + id); }
       else setError(data.message || '修改失败');
     } catch { setError('服务器连接失败'); } finally { setSubmitting(false); }

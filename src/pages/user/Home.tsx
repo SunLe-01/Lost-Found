@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion, useSpring, useMotionValue } from 'framer-motion';
+import { api } from '../../lib/api';
+import { ItemCardSkeleton } from '../../components/ui';
 
 interface Item {
   id: number; title: string; description: string; category: string; type: string;
@@ -41,6 +43,8 @@ export default function Home() {
   const [category, setCategory] = useState('全部');
   const [location, setLocation] = useState('全部');
   const [timeRange, setTimeRange] = useState('');
+  const [sort, setSort] = useState('newest');
+  const debounceRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [announcements, setAnnouncements] = useState<{ id: number; title: string }[]>([]);
   const [annDismissed, setAnnDismissed] = useState(false);
@@ -53,7 +57,7 @@ export default function Home() {
     try {
       const u = JSON.parse(raw);
       if (!u?.id) return;
-      fetch('/api/users/' + u.id + '/check-status').then(r => r.json()).then(data => {
+      api.checkUserStatus(u.id).then(data => {
         if (data.disabled) {
           setBanInfo({ show: true, email: data.contact_email || '', phone: data.contact_phone || '' });
         }
@@ -63,28 +67,33 @@ export default function Home() {
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
-    const params = new URLSearchParams({ page: String(page), limit: '12', status: 'published' });
-    if (search) params.set('search', search);
-    if (typeFromUrl) params.set('type', typeFromUrl);
-    if (category !== '全部') params.set('category', category);
-    if (location !== '全部') params.set('location', location);
-    if (timeRange) params.set('time_range', timeRange);
+    const params: Record<string, string | number> = { page, limit: 12, status: 'published' };
+    if (search) params.search = search;
+    if (typeFromUrl) params.type = typeFromUrl;
+    if (category !== '全部') params.category = category;
+    if (location !== '全部') params.location = location;
+    if (timeRange) params.time_range = timeRange;
+    if (sort) params.sort = sort;
     try {
-      const res = await fetch(`/api/items?${params}`);
-      const data = await res.json();
+      const data = await api.getItems(params);
       setItems(data.items); setTotal(data.total); setTotalPages(data.totalPages);
     } catch { /* ignore */ } finally { setLoading(false); }
-  }, [page, search, typeFromUrl, category, location, timeRange]);
+  }, [page, search, typeFromUrl, category, location, timeRange, sort]);
 
   useEffect(() => { fetchItems(); }, [fetchItems]);
-  useEffect(() => { setPage(1); }, [search, typeFromUrl, category, location, timeRange]);
+  useEffect(() => { setPage(1); }, [search, typeFromUrl, category, location, timeRange, sort]);
   useEffect(() => {
-    fetch('/api/user/announcements?user_id=0').then(r => r.json())
-      .then((list: any[]) => setAnnouncements(list.slice(0, 3).map(a => ({ id: a.id, title: a.title }))))
+    api.getUserAnnouncements(0).then((list: any[]) => setAnnouncements(list.slice(0, 3).map(a => ({ id: a.id, title: a.title }))))
       .catch(() => {});
   }, []);
 
-  const handleSearch = (e: React.FormEvent) => { e.preventDefault(); setSearch(searchInput); };
+  // 搜索防抖
+  const handleSearchInput = (val: string) => {
+    setSearchInput(val);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = window.setTimeout(() => setSearch(val), 400);
+  };
+  const handleSearch = (e: React.FormEvent) => { e.preventDefault(); if (debounceRef.current) clearTimeout(debounceRef.current); setSearch(searchInput); };
 
   // 打字机效果
   const heroText = '连接每一份失落与归还';
@@ -306,7 +315,7 @@ export default function Home() {
             <form onSubmit={handleSearch} className="w-full max-w-xl flex gap-2 mb-6">
               <div className="flex-1 relative">
                 <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">search</span>
-                <input value={searchInput} onChange={e => setSearchInput(e.target.value)}
+                <input value={searchInput} onChange={e => handleSearchInput(e.target.value)}
                   className="w-full pl-11 pr-4 py-3 rounded-xl bg-white/10 backdrop-blur-sm border border-white/20 text-white text-sm outline-none placeholder:text-slate-400 focus:bg-white/15 focus:border-white/30 transition-all"
                   placeholder="搜索物品名称或描述..." />
               </div>
@@ -376,6 +385,15 @@ export default function Home() {
                   className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${timeRange === t.value ? 'bg-primary text-white' : 'bg-white/50 backdrop-blur-sm text-slate-600 hover:bg-white/70'}`}>{t.label}</button>
               ))}
             </div>
+            <div className="flex items-center gap-2 ml-auto">
+              <span className="text-sm font-medium text-slate-500">排序:</span>
+              <select value={sort} onChange={e => setSort(e.target.value)}
+                className="px-3 py-1.5 rounded-lg text-sm bg-white/50 backdrop-blur-sm border border-white/60 outline-none">
+                <option value="newest">最新发布</option>
+                <option value="oldest">最早发布</option>
+                <option value="most_viewed">最多浏览</option>
+              </select>
+            </div>
           </div>
           <p className="text-sm text-slate-500">共找到 <span className="font-bold text-slate-900">{total}</span> 条{typeFromUrl === 'lost' ? '寻物' : typeFromUrl === 'found' ? '招领' : ''}信息</p>
         </div>
@@ -384,8 +402,8 @@ export default function Home() {
       {/* 列表 */}
       <div className="max-w-[1200px] mx-auto w-full px-4 sm:px-6 pb-8">
         {loading ? (
-          <div className="flex justify-center py-20">
-            <span className="material-symbols-outlined text-4xl text-primary animate-spin">progress_activity</span>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {Array.from({ length: 6 }).map((_, i) => <ItemCardSkeleton key={i} />)}
           </div>
         ) : items.length === 0 ? (
           <div className="text-center py-20 text-slate-400">

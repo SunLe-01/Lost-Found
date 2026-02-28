@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { api } from '../../lib/api';
 
 interface Notif {
   id: number; title: string; content: string; type: string; is_read: number; created_at: string;
@@ -40,8 +41,7 @@ export default function Notifications() {
     if (!user) return;
     setLoading(true);
     try {
-      const res = await fetch('/api/notifications?user_id=' + user.id + '&page=' + page + '&limit=20');
-      const data = await res.json();
+      const data = await api.getNotifications(user.id, page);
       setNotifs(data.notifications || []);
       setUnread(data.unread || 0);
       setTotalPages(data.totalPages || 1);
@@ -52,16 +52,13 @@ export default function Notifications() {
   useEffect(() => { fetchNotifs(); }, [fetchNotifs]);
 
   const markRead = async (id: number) => {
-    await fetch('/api/notifications/' + id + '/read', { method: 'PUT' });
+    await api.readNotification(id);
     setNotifs(prev => prev.map(n => n.id === id ? { ...n, is_read: 1 } : n));
     setUnread(u => Math.max(0, u - 1));
   };
 
   const markAllRead = async () => {
-    await fetch('/api/notifications/read-all', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_id: user.id }),
-    });
+    await api.readAllNotifications(user.id);
     setNotifs(prev => prev.map(n => ({ ...n, is_read: 1 })));
     setUnread(0);
   };

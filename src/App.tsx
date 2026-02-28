@@ -1,5 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './hooks/useAuth';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import UserManagement from './pages/UserManagement';
@@ -23,8 +25,10 @@ import Announcements from './pages/user/Announcements';
 export default function App() {
   return (
     <BrowserRouter>
+      <ErrorBoundary>
+      <AuthProvider>
       <Routes>
-        {/* Admin routes */}
+        {/* 管理端 */}
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<Layout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
@@ -34,7 +38,7 @@ export default function App() {
           <Route path="settings" element={<SystemSettings />} />
         </Route>
 
-        {/* User routes */}
+        {/* 用户端 */}
         <Route path="/user/login" element={<UserLogin />} />
         <Route path="/user" element={<UserLayout />}>
           <Route index element={<Navigate to="/user/home" replace />} />
@@ -51,6 +55,8 @@ export default function App() {
           <Route path="announcements" element={<Announcements />} />
         </Route>
       </Routes>
+      </AuthProvider>
+      </ErrorBoundary>
     </BrowserRouter>
   );
 }

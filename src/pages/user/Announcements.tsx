@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { api } from '../../lib/api';
 
 interface Announcement {
   id: number;
@@ -15,8 +16,8 @@ export default function Announcements() {
   const [loading, setLoading] = useState(true);
 
   const fetchList = () => {
-    fetch(`/api/user/announcements?user_id=${user?.id || 0}`)
-      .then(r => r.json()).then(setList).catch(() => {})
+    api.getUserAnnouncements(user?.id || 0)
+      .then(setList).catch(() => {})
       .finally(() => setLoading(false));
   };
 
@@ -24,10 +25,7 @@ export default function Announcements() {
 
   const handleAck = async (annId: number) => {
     if (!user) return;
-    await fetch(`/api/announcements/${annId}/read`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_id: user.id }),
-    });
+    await api.markAnnouncementRead(annId, user.id);
     setList(prev => prev.map(a => a.id === annId ? { ...a, is_read: 1 } : a));
   };
 

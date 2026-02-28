@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { api } from '../../lib/api';
 
 interface UserInfo {
   id: number;
@@ -103,8 +104,7 @@ const Messages: React.FC = () => {
   const fetchConvos = useCallback(async () => {
     if (!user) return;
     try {
-      const res = await fetch('/api/messages/conversations?user_id=' + user.id);
-      const data = await res.json();
+      const data = await api.getConversations(user.id);
       const list = (data.conversations || []).map((c: any) => ({
         ...c, other_user: c.otherUser || c.other_user || { id: c.other_id, name: '未知', role: '' },
       }));
@@ -126,7 +126,7 @@ const Messages: React.FC = () => {
     const found = conversations.find(c => (c.other_user?.id || c.id) === Number(toId));
     if (found) { setSelectedOther(found.other_user); setMobileShowChat(true); fetchMsgs(found.other_user.id); }
     else {
-      fetch('/api/users/' + toId + '/profile').then(r => r.json()).then(u => {
+      api.getProfile(Number(toId)).then(u => {
         if (u?.id) { setSelectedOther({ id: u.id, name: u.name, role: u.role }); setMobileShowChat(true); fetchMsgs(u.id); }
       }).catch(() => {});
     }
@@ -135,8 +135,7 @@ const Messages: React.FC = () => {
   const fetchMsgs = async (otherId: number) => {
     if (!user) return;
     try {
-      const res = await fetch('/api/messages?user_id=' + user.id + '&other_id=' + otherId);
-      const data = await res.json();
+      const data = await api.getMessages(user.id, otherId);
       setMessages(data.messages || []);
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     } catch {}
@@ -150,9 +149,9 @@ const Messages: React.FC = () => {
     return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
   }, [selectedOther?.id]);
 
-  const showBanIfNeeded = (res: Response, data: any) => {
-    if (res.status === 403 && user) {
-      fetch('/api/users/' + user.id + '/check-status').then(r => r.json()).then(info => {
+  const showBanIfNeeded = (data: any) => {
+    if (data._forbidden && user) {
+      api.checkUserStatus(user.id).then(info => {
         setBanModal({ show: true, email: info.contact_email || '', phone: info.contact_phone || '' });
       }).catch(() => {
         setBanModal({ show: true, email: '', phone: '' });
@@ -165,16 +164,12 @@ const Messages: React.FC = () => {
   const sendMsg = async () => {
     if (!inputText.trim() || !user || !selectedOther) return;
     try {
-      const res = await fetch('/api/messages', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sender_id: user.id, receiver_id: selectedOther.id, content: inputText.trim() }),
-      });
-      const data = await res.json();
+      const data = await api.sendMessage(user.id, selectedOther.id, inputText.trim());
       if (data.success) {
         setInputText('');
         fetchMsgs(selectedOther.id);
         fetchConvos();
-      } else if (!showBanIfNeeded(res, data)) {
+      } else if (!showBanIfNeeded(data)) {
         alert(data.message || '发送失败');
       }
     } catch {}
@@ -187,20 +182,13 @@ const Messages: React.FC = () => {
     if (!file || !user || !selectedOther) return;
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const res = await fetch('/api/upload', { method: 'POST', body: formData });
-      const data = await res.json();
+      const data = await api.upload(file);
       if (data.success && data.url) {
-        const msgRes = await fetch('/api/messages', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sender_id: user.id, receiver_id: selectedOther.id, content: `[img]${data.url}[/img]` }),
-        });
-        const msgData = await msgRes.json();
+        const msgData = await api.sendMessage(user.id, selectedOther.id, `[img]${data.url}[/img]`);
         if (msgData.success) {
           fetchMsgs(selectedOther.id);
           fetchConvos();
-        } else if (!showBanIfNeeded(msgRes, msgData)) {
+        } else if (!showBanIfNeeded(msgData)) {
           alert(msgData.message || '发送失败');
         }
       }

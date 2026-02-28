@@ -85,3 +85,52 @@ export function Label({ required, children }: { required?: boolean; children: Re
     </label>
   );
 }
+
+// 骨架屏基础块
+export function Skeleton({ className = '' }: { className?: string }) {
+  return <div className={`animate-pulse bg-slate-200/60 rounded-lg ${className}`} />;
+}
+
+// 首页物品卡片骨架屏
+export function ItemCardSkeleton() {
+  return (
+    <div className="backdrop-blur-xl bg-white/50 rounded-xl border border-white/60 overflow-hidden shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
+      <Skeleton className="aspect-[16/10] rounded-none" />
+      <div className="p-4 space-y-3">
+        <div className="flex gap-2">
+          <Skeleton className="w-16 h-5 rounded-full" />
+          <Skeleton className="w-12 h-5 rounded-full" />
+        </div>
+        <Skeleton className="h-5 w-3/4" />
+        <Skeleton className="h-4 w-full" />
+        <div className="flex justify-between pt-1">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-3 w-16" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 详情页骨架屏
+export function ItemDetailSkeleton() {
+  return (
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <Skeleton className="h-5 w-24" />
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
+        <div className="lg:col-span-3 space-y-6">
+          <Skeleton className="aspect-[16/10] rounded-xl" />
+          <div className="space-y-3">
+            <Skeleton className="h-8 w-2/3" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-5/6" />
+          </div>
+        </div>
+        <div className="lg:col-span-2 space-y-4">
+          <Skeleton className="h-48 rounded-xl" />
+          <Skeleton className="h-32 rounded-xl" />
+        </div>
+      </div>
+    </div>
+  );
+}

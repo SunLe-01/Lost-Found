@@ -267,7 +267,17 @@ app.get('/api/items', (req, res) => {
     const pageNum = parseInt(page as string);
     const limitNum = parseInt(limit as string);
     const offset = (pageNum - 1) * limitNum;
-    query += ' ORDER BY items.created_at DESC LIMIT ? OFFSET ?';
+
+    // 排序
+    const sortParam = req.query.sort as string;
+    if (sortParam === 'oldest') {
+        query += ' ORDER BY items.created_at ASC';
+    } else if (sortParam === 'most_viewed') {
+        query += ' ORDER BY items.views DESC, items.created_at DESC';
+    } else {
+        query += ' ORDER BY items.created_at DESC';
+    }
+    query += ' LIMIT ? OFFSET ?';
     params.push(limitNum, offset);
 
     const items = db.prepare(query).all(...params);
@@ -330,6 +340,67 @@ app.put('/api/items/:id/status', (req, res) => {
             db.prepare('INSERT INTO notifications (user_id, title, content, type, related_item_id) VALUES (?, ?, ?, ?, ?)')
               .run(item.user_id, title, content, 'item', id);
         }
+    }
+
+    // 审核通过时，自动匹配并通知相关用户
+    if (status === 'published') {
+        try {
+            const source = db.prepare('SELECT * FROM items WHERE id = ?').get(id) as any;
+            if (source) {
+                const oppositeType = source.type === 'lost' ? 'found' : 'lost';
+                const candidates = db.prepare(
+                    `SELECT items.*, users.name as publisher_name FROM items
+                     LEFT JOIN users ON items.user_id = users.id
+                     WHERE items.type = ? AND items.status = 'published' AND items.id != ?`
+                ).all(oppositeType, id) as any[];
+
+                const sourceWords = extractWords(source.title + ' ' + (source.description || ''));
+                const sourceTime = new Date(source.lost_time || source.created_at).getTime();
+
+                const matches = candidates.map(c => {
+                    let score = 0;
+                    if (c.category === source.category) score += 40;
+                    if (c.location && source.location) {
+                        if (c.location === source.location) score += 25;
+                        else if (c.location.includes(source.location) || source.location.includes(c.location)) score += 15;
+                    }
+                    if (c.detail_location && source.detail_location && c.detail_location === source.detail_location) score += 5;
+                    const cTime = new Date(c.lost_time || c.created_at).getTime();
+                    const daysDiff = Math.abs(cTime - sourceTime) / (1000 * 60 * 60 * 24);
+                    if (daysDiff <= 3) score += 20;
+                    else if (daysDiff <= 7) score += 10;
+                    const cWords = extractWords(c.title + ' ' + (c.description || ''));
+                    const overlap = sourceWords.filter((w: string) => cWords.includes(w)).length;
+                    const maxOverlap = Math.max(sourceWords.length, cWords.length, 1);
+                    score += Math.round((overlap / maxOverlap) * 15);
+                    return { ...c, score };
+                }).filter(m => m.score > 30).sort((a: any, b: any) => b.score - a.score).slice(0, 3);
+
+                const typeLabel = source.type === 'lost' ? '寻物启事' : '招领信息';
+                const insertNotif = db.prepare('INSERT INTO notifications (user_id, title, content, type, related_item_id) VALUES (?, ?, ?, ?, ?)');
+                for (const m of matches) {
+                    if (m.user_id && m.user_id !== source.user_id) {
+                        insertNotif.run(
+                            m.user_id,
+                            '发现可能匹配的物品',
+                            `有一条新的${typeLabel}「${source.title}」与您发布的「${m.title}」可能匹配，请查看详情`,
+                            'item',
+                            source.id
+                        );
+                    }
+                }
+                // 也通知发布者
+                if (matches.length > 0 && source.user_id) {
+                    insertNotif.run(
+                        source.user_id,
+                        '发现可能匹配的物品',
+                        `您发布的「${source.title}」已找到 ${matches.length} 条可能匹配的信息，请查看详情`,
+                        'item',
+                        source.id
+                    );
+                }
+            }
+        } catch (e) { /* 匹配通知失败不影响主流程 */ }
     }
     res.json({ success: true });
 });

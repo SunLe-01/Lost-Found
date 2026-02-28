@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { api } from '../../lib/api';
 
 export default function EditProfile() {
   const navigate = useNavigate();
@@ -14,7 +15,7 @@ export default function EditProfile() {
 
   useEffect(() => {
     if (!user) { navigate('/user/login'); return; }
-    fetch(`/api/users/${user.id}/profile`).then(r => r.json()).then(d => {
+    api.getProfile(user.id).then(d => {
       setProfile({ name: d.name, email: d.email, username: d.username, role: d.role, avatar_url: d.avatar_url || '' });
     }).catch(() => {});
   }, []);
@@ -28,10 +29,7 @@ export default function EditProfile() {
     }
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append('file', file);
-      const res = await fetch('/api/upload', { method: 'POST', body: fd });
-      const data = await res.json();
+      const data = await api.upload(file);
       if (data.success && data.url) {
         setProfile(p => ({ ...p, avatar_url: data.url }));
         setProfileMsg({ type: 'success', text: '头像已上传，请点击保存' });
@@ -45,11 +43,7 @@ export default function EditProfile() {
   const handleSaveProfile = async () => {
     setProfileMsg({ type: '', text: '' }); setLoading(true);
     try {
-      const res = await fetch(`/api/users/${user.id}/profile`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: profile.name, email: profile.email, avatar_url: profile.avatar_url }),
-      });
-      const data = await res.json();
+      const data = await api.updateProfile(user.id, { name: profile.name, email: profile.email, avatar_url: profile.avatar_url });
       if (data.success) {
         const updated = { ...user, name: profile.name, avatar_url: profile.avatar_url };
         localStorage.setItem('campus_user', JSON.stringify(updated));
@@ -64,11 +58,7 @@ export default function EditProfile() {
     if (passwords.newPassword.length < 6) { setPwdMsg({ type: 'error', text: '新密码至少6位' }); return; }
     if (passwords.newPassword !== passwords.confirmPassword) { setPwdMsg({ type: 'error', text: '两次密码不一致' }); return; }
     try {
-      const res = await fetch(`/api/users/${user.id}/password`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ oldPassword: passwords.oldPassword, newPassword: passwords.newPassword }),
-      });
-      const data = await res.json();
+      const data = await api.updatePassword(user.id, { oldPassword: passwords.oldPassword, newPassword: passwords.newPassword });
       if (data.success) {
         setPwdMsg({ type: 'success', text: '密码修改成功' });
         setPasswords({ oldPassword: '', newPassword: '', confirmPassword: '' });

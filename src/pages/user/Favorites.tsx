@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../../lib/api';
 
 interface FavItem {
   id: number; title: string; type: string; category: string; image_url: string;
@@ -32,8 +33,7 @@ export default function Favorites() {
     if (!user) return;
     setLoading(true);
     try {
-      const res = await fetch('/api/favorites?user_id=' + user.id + '&page=' + page + '&limit=12');
-      const data = await res.json();
+      const data = await api.getFavorites(user.id, page);
       setItems(data.items || []);
       setTotalPages(data.totalPages || 1);
     } catch { setItems([]); }
@@ -48,11 +48,7 @@ export default function Favorites() {
     const user = getUser();
     if (!user) return;
     try {
-      const res = await fetch('/api/favorites/remove', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: user.id, item_id: itemId }),
-      });
-      const data = await res.json();
+      const data = await api.removeFavorite(user.id, itemId);
       if (data.success) {
         setItems(prev => prev.filter(i => i.id !== itemId));
       } else {

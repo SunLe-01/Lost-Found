@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import { api } from '../../lib/api';
+import { ItemDetailSkeleton } from '../../components/ui';
 
 interface ItemData {
   id: number; title: string; description: string; type: string; category: string;
@@ -57,16 +59,12 @@ export default function ItemDetail() {
     if (!id) return;
     setLoading(true);
     const user = getUser();
-    fetch('/api/items/' + id).then(r => {
-      if (!r.ok) throw new Error();
-      return r.json();
-    }).then(async (data) => {
+    api.getItem(id).then(async (data) => {
       setItem(data);
-      fetch('/api/items/' + id + '/view', { method: 'PUT' }).catch(() => {});
+      api.viewItem(id).catch(() => {});
       if (user?.id) {
         try {
-          const r = await fetch('/api/favorites/check?user_id=' + user.id + '&item_id=' + id);
-          const d = await r.json();
+          const d = await api.checkFavorite(user.id, id);
           setIsFav(!!d.favorited);
         } catch {}
       }
@@ -76,8 +74,7 @@ export default function ItemDetail() {
   const fetchComments = async () => {
     if (!id) return;
     try {
-      const r = await fetch('/api/items/' + id + '/comments');
-      const d = await r.json();
+      const d = await api.getComments(id);
       if (d.success) setComments(d.comments || []);
     } catch {}
   };
@@ -87,8 +84,7 @@ export default function ItemDetail() {
   const fetchMatches = async () => {
     if (!id) return;
     try {
-      const r = await fetch('/api/items/' + id + '/matches');
-      const d = await r.json();
+      const d = await api.getMatches(id);
       if (d.success) setMatches(d.matches || []);
     } catch {}
   };
@@ -101,15 +97,10 @@ export default function ItemDetail() {
     if (!commentText.trim()) return;
     setCommentLoading(true);
     try {
-      const res = await fetch('/api/items/' + id + '/comments', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: user.id, content: commentText.trim() }),
-      });
-      const data = await res.json();
+      const data = await api.addComment(id!, { user_id: user.id, content: commentText.trim() });
       if (data.success) { setCommentText(''); fetchComments(); }
-      else if (res.status === 403) {
-        // Fetch admin contact info for ban modal
-        fetch('/api/users/' + user.id + '/check-status').then(r => r.json()).then(info => {
+      else if (data._forbidden) {
+        api.checkUserStatus(user.id).then(info => {
           setBanModal({ show: true, message: data.message, email: info.contact_email || '', phone: info.contact_phone || '' });
         }).catch(() => {
           setBanModal({ show: true, message: data.message, email: '', phone: '' });
@@ -129,28 +120,9 @@ export default function ItemDetail() {
     setFavLoading(true);
     try {
       const payload = { user_id: user.id, item_id: Number(id) };
-      let res: Response;
-      if (isFav) {
-        // Use POST with _method to avoid DELETE body issues
-        res = await fetch('/api/favorites/remove', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-      } else {
-        res = await fetch('/api/favorites', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-      }
-      const data = await res.json();
-      if (res.status === 401) {
-        localStorage.removeItem('campus_user');
-        alert('登录已过期，请重新登录');
-        navigate('/user/login');
-        return;
-      }
+      const data = isFav
+        ? await api.removeFavorite(user.id, Number(id))
+        : await api.addFavorite(user.id, Number(id));
       if (data.success) {
         setIsFav(!isFav);
       } else {
@@ -163,7 +135,7 @@ export default function ItemDetail() {
     }
   };
 
-  if (loading) return <div className="flex justify-center py-20"><span className="material-symbols-outlined text-4xl text-primary animate-spin">progress_activity</span></div>;
+  if (loading) return <ItemDetailSkeleton />;
   if (error || !item) return (
     <div className="text-center py-20">
       <span className="material-symbols-outlined text-6xl text-slate-300 mb-4 block">error</span>

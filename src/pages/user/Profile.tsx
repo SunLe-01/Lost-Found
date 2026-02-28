@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../../lib/api';
 
 interface UserInfo {
   id: number;
@@ -60,13 +61,11 @@ const Profile: React.FC = () => {
 
   useEffect(() => {
     if (!user) return;
-    fetch(`/api/users/${user.id}/profile`)
-      .then((r) => r.json())
+    api.getProfile(user.id)
       .then((d) => setStats({ post_count: d.itemCount ?? d.post_count ?? 0, favorite_count: d.favCount ?? d.favorite_count ?? 0 }))
       .catch(() => {});
-    // Fetch all items for activity stats
-    fetch(`/api/items?user_id=${user.id}&limit=100`)
-      .then(r => r.json())
+    // 获取所有物品用于统计
+    api.getItems({ user_id: user.id, limit: 100 })
       .then(d => setAllItems(d.items || []))
       .catch(() => {});
   }, [user]);
@@ -80,12 +79,10 @@ const Profile: React.FC = () => {
     if (!user) return;
     setLoading(true);
     try {
-      let statusParam = '';
-      if (activeTab === 'published') statusParam = '&status=published';
-      else if (activeTab === 'closed') statusParam = '&status=found,archived';
-      const res = await fetch(`/api/items?user_id=${user.id}&page=${currentPage}&page_size=${PAGE_SIZE}${statusParam}`);
-      if (!res.ok) throw new Error('fetch failed');
-      const data = await res.json();
+      const params: Record<string, string | number> = { user_id: user.id, page: currentPage, page_size: PAGE_SIZE };
+      if (activeTab === 'published') params.status = 'published';
+      else if (activeTab === 'closed') params.status = 'found,archived';
+      const data = await api.getItems(params);
       setItems(data.items || data.data || []);
       setTotalItems(data.total ?? 0);
     } catch { setItems([]); }
@@ -94,7 +91,7 @@ const Profile: React.FC = () => {
 
   const deleteItem = async (id: number) => {
     if (!confirm('确认删除此条记录？')) return;
-    await fetch('/api/items/' + id, { method: 'DELETE' });
+    await api.deleteItem(id);
     fetchItems();
   };
 
